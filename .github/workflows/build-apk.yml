@@ -8,6 +8,9 @@ on:
       - 'icon.png'
       - '.github/workflows/build-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -16,7 +19,7 @@ jobs:
       - name: 1. Ambil Kode dari Repository
         uses: actions/checkout@v4
 
-      - name: 2. Siapkan Node.js
+      - name: 2. Siapkan Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -27,35 +30,51 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 4. Siapkan Android SDK Bawaan (Tanpa setup-android@v3)
+      - name: 4. Siapkan Android SDK Bawaan Server
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if [ ! -d "$SDK_ROOT" ]; then
-            SDK_ROOT="/usr/local/lib/android/sdk"
+            SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           fi
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "Folder Android SDK tidak ditemukan di runner!"
+            exit 1
+          fi
+
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
           fi
+
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager tidak ditemukan di $SDK_ROOT"
             exit 1
           fi
-          echo "Menggunakan sdkmanager: $SDKMANAGER"
+
+          echo "Android SDK : $SDK_ROOT"
+          echo "sdkmanager  : $SDKMANAGER"
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: 5. Siapkan Capacitor Mode Auto-Update Vercel
+          if [ ! -d "$SDK_ROOT/platforms/android-34" ] || [ ! -d "$SDK_ROOT/build-tools/34.0.0" ] || [ ! -d "$SDK_ROOT/platform-tools" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          else
+            echo "Android SDK 34, build-tools 34.0.0, dan platform-tools sudah tersedia."
+          fi
+
+      - name: 5. Siapkan Proyek Capacitor (Mode Auto-Update Vercel)
         run: |
-          mkdir -p www
+          rm -rf apk-build
+          mkdir -p apk-build/www
 
-          cat <<'EOF' > www/index.html
+          cat <<'EOF' > apk-build/www/index.html
           <!DOCTYPE html>
           <html lang="id">
           <head>
@@ -70,7 +89,7 @@ jobs:
           </html>
           EOF
 
-          cat <<'EOF' > www/offline.html
+          cat <<'EOF' > apk-build/www/offline.html
           <!DOCTYPE html>
           <html lang="id">
           <head>
@@ -78,25 +97,70 @@ jobs:
             <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
             <title>SiTabung - Offline</title>
             <style>
-              body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f0fdf4; color: #14532d; padding: 24px; box-sizing: border-box; text-align: center; }
-              .card { background: #fff; padding: 28px 22px; border-radius: 20px; box-shadow: 0 10px 30px rgba(22,163,74,0.12); max-width: 340px; width: 100%; }
-              h2 { margin: 0 0 8px; font-size: 20px; color: #15803d; }
+              * { box-sizing: border-box; }
+              body {
+                font-family: system-ui, -apple-system, sans-serif;
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #f0fdf4;
+                color: #14532d;
+                padding: 24px;
+                text-align: center;
+              }
+              .card {
+                background: #ffffff;
+                padding: 28px 22px;
+                border-radius: 20px;
+                box-shadow: 0 10px 30px rgba(22, 163, 74, 0.14);
+                max-width: 340px;
+                width: 100%;
+                border: 1px solid #bbf7d0;
+              }
+              .icon {
+                width: 56px;
+                height: 56px;
+                margin: 0 auto 14px;
+                border-radius: 16px;
+                background: #dcfce7;
+                color: #16a34a;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 26px;
+              }
+              h2 { margin: 0 0 8px; font-size: 19px; color: #15803d; }
               p { margin: 0 0 20px; font-size: 14px; color: #475569; line-height: 1.5; }
-              button { background: #16a34a; color: #fff; border: none; padding: 12px 24px; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; }
+              button {
+                background: #16a34a;
+                color: #ffffff;
+                border: none;
+                padding: 12px 24px;
+                border-radius: 12px;
+                font-size: 15px;
+                font-weight: 600;
+                cursor: pointer;
+                width: 100%;
+              }
+              button:active { background: #15803d; }
             </style>
           </head>
           <body>
             <div class="card">
+              <div class="icon">&#128246;</div>
               <h2>Tidak Ada Koneksi Internet</h2>
-              <p>SiTabung membutuhkan koneksi internet agar data tabungan selalu sinkron dengan server.</p>
+              <p>SiTabung membutuhkan koneksi internet agar data tabungan dan buku siswa selalu sinkron dengan server.</p>
               <button onclick="window.location.href='https://sitabungan.vercel.app'">Coba Lagi</button>
             </div>
           </body>
           </html>
           EOF
 
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cd apk-build
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
           cat <<'EOF' > capacitor.config.json
           {
@@ -111,36 +175,79 @@ jobs:
                 "sitabungan.vercel.app",
                 "*.supabase.co"
               ]
+            },
+            "android": {
+              "allowMixedContent": false,
+              "backgroundColor": "#FFFFFF"
             }
           }
           EOF
 
           npx cap add android
+
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
-      - name: 6. Pasang Ikon Aplikasi Otomatis (Jika Ada icon.png)
+          if [ -f "android/gradle.properties" ]; then
+            sed -i '/^org\.gradle\.jvmargs=/d' android/gradle.properties
+          fi
+          printf '\norg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n' >> android/gradle.properties
+
+      - name: 6. Pasang Ikon Aplikasi & Perbaiki ic_launcher_background
         run: |
           if [ -f "icon.png" ]; then
-            mkdir -p assets
-            cp icon.png assets/icon-only.png
-            cp icon.png assets/icon-foreground.png
-            npx -y @capacitor/assets generate --android --iconBackgroundColor '#16a34a' --splashBackgroundColor '#16a34a' || true
+            echo "File icon.png ditemukan, memasang ikon aplikasi..."
+            mkdir -p apk-build/assets
+            cp icon.png apk-build/assets/icon-only.png
+            cp icon.png apk-build/assets/icon-foreground.png
+            cd apk-build
+            npx -y @capacitor/assets generate --android --iconBackgroundColor '#16a34a' --splashBackgroundColor '#f0fdf4' || echo "Peringatan: gagal memproses icon.png, lanjut pakai ikon bawaan."
+            cd ..
+          else
+            echo "Tidak ada icon.png di root repository, menggunakan ikon bawaan."
           fi
 
-      - name: 7. Beri Ruang Aman Status Bar & Tombol Back/Home Android
+          RES_DIR="apk-build/android/app/src/main/res"
+          if [ -d "$RES_DIR/mipmap-anydpi-v26" ]; then
+            if ! find "$RES_DIR" -path "*/mipmap-*/ic_launcher_background.*" | grep -q .; then
+              echo "Memperbaiki referensi mipmap/ic_launcher_background -> color/ic_launcher_background..."
+              mkdir -p "$RES_DIR/values"
+              OTHER_DEF=$(grep -rl 'name="ic_launcher_background"' "$RES_DIR/values" 2>/dev/null | grep -v 'ic_launcher_background\.xml$' || true)
+              if [ -z "$OTHER_DEF" ]; then
+                cat <<'XMLEOF' > "$RES_DIR/values/ic_launcher_background.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#16a34a</color>
+          </resources>
+          XMLEOF
+              fi
+              for xmlfile in "$RES_DIR"/mipmap-anydpi-v26/*.xml; do
+                if [ -f "$xmlfile" ]; then
+                  sed -i 's|@mipmap/ic_launcher_background|@color/ic_launcher_background|g' "$xmlfile"
+                  echo "Diperbarui: $xmlfile"
+                  cat "$xmlfile"
+                fi
+              done
+            fi
+          fi
+
+      - name: 7. Beri Ruang Aman Status Bar, Tombol Back/Home & Navigasi Kembali
         run: |
-          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          MAIN_ACT=$(find apk-build/android/app/src/main/java -name "MainActivity.java" | head -n 1)
           if [ -z "$MAIN_ACT" ]; then
             echo "MainActivity.java tidak ditemukan!"
             exit 1
           fi
+
           PKG_LINE=$(grep "^package " "$MAIN_ACT" | tr -d '\r')
+          echo "Memperbarui: $MAIN_ACT ($PKG_LINE)"
+
           cat <<EOF > "$MAIN_ACT"
           ${PKG_LINE}
 
           import android.graphics.Color;
           import android.os.Bundle;
           import android.view.View;
+          import android.webkit.WebView;
           import androidx.core.graphics.Insets;
           import androidx.core.view.ViewCompat;
           import androidx.core.view.WindowCompat;
@@ -180,19 +287,50 @@ jobs:
                       ViewCompat.requestApplyInsets(rootView);
                   }
               }
+
+              @Override
+              @SuppressWarnings("deprecation")
+              public void onBackPressed() {
+                  WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
           }
           EOF
 
-      - name: 8. Sinkronisasi & Build APK
+      - name: 8. Sinkronisasi Capacitor & Build APK
         run: |
+          cd apk-build
           npx cap sync android
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: 9. Simpan File APK agar Siap Diunduh
+      - name: 9. Salin & Verifikasi File APK
+        run: |
+          cp apk-build/android/app/build/outputs/apk/debug/app-debug.apk SiTabung.apk
+          ls -lh SiTabung.apk
+
+      - name: 10. Simpan APK sebagai Artifact (Siap Diunduh)
         uses: actions/upload-artifact@v4
         with:
           name: SiTabung-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: SiTabung.apk
           retention-days: 30
+
+      - name: 11. Publikasikan APK ke Menu Releases (Langsung Unduh)
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-terbaru
+          name: SiTabung APK Terbaru
+          body: |
+            File APK SiTabung (Mode Auto-Update Vercel: https://sitabungan.vercel.app)
+            - Ikon aplikasi, ruang aman status bar atas, dan tombol Back/Home bawah sudah diperbaiki.
+            - Jika sudah terpasang APK lama, hapus/uninstall APK lama terlebih dahulu sebelum memasang APK ini.
+            - Data tabungan dan buku siswa aman tersimpan di Supabase.
+          files: SiTabung.apk
+          make_latest: "true"
