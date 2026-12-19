@@ -27,7 +27,15 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 4. Siapkan Capacitor Mode Auto-Update Vercel
+      - name: 4. Siapkan Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 5. Terima Lisensi & Pasang Android SDK 34
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: 6. Siapkan Capacitor Mode Auto-Update Vercel
         run: |
           mkdir -p www
 
@@ -93,7 +101,7 @@ jobs:
 
           npx cap add android
 
-      - name: 5. Pasang Ikon Aplikasi Otomatis (Jika Ada icon.png)
+      - name: 7. Pasang Ikon Aplikasi Otomatis (Jika Ada icon.png)
         run: |
           if [ -f "icon.png" ]; then
             mkdir -p assets
@@ -102,7 +110,7 @@ jobs:
             npx -y @capacitor/assets generate --android --iconBackgroundColor '#16a34a' --splashBackgroundColor '#16a34a' || true
           fi
 
-      - name: 6. Beri Ruang Aman Status Bar & Tombol Back/Home Android
+      - name: 8. Beri Ruang Aman Status Bar & Tombol Back/Home Android
         run: |
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
           if [ -z "$MAIN_ACT" ]; then
@@ -158,14 +166,14 @@ jobs:
           }
           EOF
 
-      - name: 7. Sinkronisasi & Build APK
+      - name: 9. Sinkronisasi & Build APK
         run: |
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: 8. Simpan File APK agar Siap Diunduh
+      - name: 10. Simpan File APK agar Siap Diunduh
         uses: actions/upload-artifact@v4
         with:
           name: SiTabung-APK
