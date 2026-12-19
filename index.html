@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#15803d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -431,7 +431,7 @@
       position: fixed;
       left: 8px;
       right: 8px;
-      bottom: 10px;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
       z-index: 40;
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(20px);
@@ -1164,8 +1164,8 @@
     @media (max-width: 768px) {
       .sidebar { display: none !important; }
       .mobile-bottom-nav { display: flex; }
-      .topbar { padding: 12px 14px; }
-      .content-scroll { padding: 14px 14px 96px; }
+      .topbar { padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px; }
+      .content-scroll { padding: 14px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
       .page-heading { font-size: 16px; }
       .stat-value { font-size: 19px; }
       .hide-mobile { display: none !important; }
