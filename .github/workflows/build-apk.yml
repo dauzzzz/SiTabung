@@ -1,106 +1,173 @@
-name: Build APK SiTabung
+name: Build APK SiTabung (Auto-Update Vercel)
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main, master ]
     paths:
-      - 'index.html'
-      - 'tabungan_kelas_app.html'
       - 'icon.png'
       - '.github/workflows/build-apk.yml'
 
-permissions:
-  contents: write
-
 jobs:
-  build-apk:
+  build-android-apk:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Ambil Kode dari Repository
+      - name: 1. Ambil Kode dari Repository
         uses: actions/checkout@v4
 
-      - name: Siapkan Node.js 22
+      - name: 2. Siapkan Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
 
-      - name: Siapkan Java JDK 21
+      - name: 3. Siapkan Java JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
 
-      - name: Siapkan Folder Web (www)
+      - name: 4. Siapkan Capacitor Mode Auto-Update Vercel
         run: |
           mkdir -p www
-          if [ -f "index.html" ]; then
-            cp index.html www/index.html
-          elif [ -f "tabungan_kelas_app.html" ]; then
-            cp tabungan_kelas_app.html www/index.html
-          else
-            echo "ERROR: File index.html atau tabungan_kelas_app.html tidak ditemukan!"
-            exit 1
-          fi
 
-      - name: Buat Konfigurasi & Install Capacitor
-        run: |
-          cat <<'EOF' > package.json
-          {
-            "name": "sitabung-app",
-            "version": "1.0.0",
-            "private": true
-          }
+          cat <<'EOF' > www/index.html
+          <!DOCTYPE html>
+          <html lang="id">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+            <title>SiTabung</title>
+            <meta http-equiv="refresh" content="0;url=https://sitabungan.vercel.app" />
+          </head>
+          <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f0fdf4;color:#166534;">
+            <p>Memuat SiTabung...</p>
+          </body>
+          </html>
           EOF
+
+          cat <<'EOF' > www/offline.html
+          <!DOCTYPE html>
+          <html lang="id">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+            <title>SiTabung - Offline</title>
+            <style>
+              body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f0fdf4; color: #14532d; padding: 24px; box-sizing: border-box; text-align: center; }
+              .card { background: #fff; padding: 28px 22px; border-radius: 20px; box-shadow: 0 10px 30px rgba(22,163,74,0.12); max-width: 340px; width: 100%; }
+              h2 { margin: 0 0 8px; font-size: 20px; color: #15803d; }
+              p { margin: 0 0 20px; font-size: 14px; color: #475569; line-height: 1.5; }
+              button { background: #16a34a; color: #fff; border: none; padding: 12px 24px; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; }
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <h2>Tidak Ada Koneksi Internet</h2>
+              <p>SiTabung membutuhkan koneksi internet agar data tabungan selalu sinkron dengan server.</p>
+              <button onclick="window.location.href='https://sitabungan.vercel.app'">Coba Lagi</button>
+            </div>
+          </body>
+          </html>
+          EOF
+
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
           cat <<'EOF' > capacitor.config.json
           {
-            "appId": "id.sch.sitabung.app",
+            "appId": "com.alfiantech.sitabung",
             "appName": "SiTabung",
             "webDir": "www",
             "server": {
-              "androidScheme": "https"
+              "url": "https://sitabungan.vercel.app",
+              "cleartext": false,
+              "errorPath": "offline.html",
+              "allowNavigation": [
+                "sitabungan.vercel.app",
+                "*.supabase.co"
+              ]
             }
           }
           EOF
 
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap add android
 
-      - name: Pasang Ikon Kustom (Jika icon.png Ada)
+      - name: 5. Pasang Ikon Aplikasi Otomatis (Jika Ada icon.png)
         run: |
           if [ -f "icon.png" ]; then
             mkdir -p assets
-            cp icon.png assets/icon.png
-            npm install --no-save @capacitor/assets || true
-            npx @capacitor/assets generate --android --iconBackgroundColor '#15803d' || echo "Ikon kustom dilewati, memakai ikon bawaan."
-          else
-            echo "icon.png tidak ditemukan, memakai ikon bawaan."
+            cp icon.png assets/icon-only.png
+            cp icon.png assets/icon-foreground.png
+            npx -y @capacitor/assets generate --android --iconBackgroundColor '#16a34a' --splashBackgroundColor '#16a34a' || true
           fi
 
-      - name: Build File APK Android
+      - name: 6. Beri Ruang Aman Status Bar & Tombol Back/Home Android
         run: |
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          if [ -z "$MAIN_ACT" ]; then
+            echo "MainActivity.java tidak ditemukan!"
+            exit 1
+          fi
+          PKG_LINE=$(grep "^package " "$MAIN_ACT" | tr -d '\r')
+          cat <<EOF > "$MAIN_ACT"
+          ${PKG_LINE}
+
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.View;
+          import androidx.core.graphics.Insets;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  getWindow().setStatusBarColor(Color.TRANSPARENT);
+                  getWindow().setNavigationBarColor(Color.TRANSPARENT);
+                  getWindow().getDecorView().setBackgroundColor(Color.WHITE);
+
+                  WindowInsetsControllerCompat controller =
+                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (controller != null) {
+                      controller.setAppearanceLightStatusBars(true);
+                      controller.setAppearanceLightNavigationBars(true);
+                  }
+
+                  View rootView = findViewById(android.R.id.content);
+                  if (rootView != null) {
+                      rootView.setBackgroundColor(Color.WHITE);
+                      ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
+                          Insets insets = windowInsets.getInsets(
+                              WindowInsetsCompat.Type.systemBars()
+                              | WindowInsetsCompat.Type.displayCutout()
+                              | WindowInsetsCompat.Type.ime()
+                          );
+                          view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                          return WindowInsetsCompat.CONSUMED;
+                      });
+                      ViewCompat.requestApplyInsets(rootView);
+                  }
+              }
+          }
+          EOF
+
+      - name: 7. Sinkronisasi & Build APK
+        run: |
+          npx cap sync android
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
-          cd ..
-          cp android/app/build/outputs/apk/debug/app-debug.apk SiTabung.apk
 
-      - name: Simpan APK di Artifacts
+      - name: 8. Simpan File APK agar Siap Diunduh
         uses: actions/upload-artifact@v4
         with:
           name: SiTabung-APK
-          path: SiTabung.apk
-
-      - name: Terbitkan APK ke Halaman Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: SiTabung APK v1.0.${{ github.run_number }}
-          body: "File instalasi Android (.apk) otomatis untuk aplikasi SiTabung."
-          files: SiTabung.apk
-          make_latest: "true"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
